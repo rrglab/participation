@@ -1,0 +1,61 @@
+REHT SOURCE-AVAILABLE LICENSE (RSAL) 1.0
+License identifier: LicenseRef-RSAL-1.0
+Policy adopted: 2026-12-14
+
+Licensor: REHT Research Group, only to the extent it controls the required rights.
+For future REHT-owned additions after 9ec634018ea240471e0887f6b5d8f6b04e50c108 that expressly designate LicenseRef-RSAL-1.0. This license does not apply to the existing MIT-licensed snapshot, upstream code, contributor-owned material without consent, or independently licensed components. Root LICENSE remains effective for legacy code. A new file or release must identify the covered material and copyright holder.
+
+1. Grant. Subject to these terms, the Licensor grants you a worldwide,
+nonexclusive, royalty-free copyright license to use, copy, study, modify
+and distribute the Covered Software for the permitted purposes below.
+"Covered Software" means only the files or portions expressly designated
+by a copyright holder authorized to grant this license.
+
+2. Free use. Private noncommercial use, noncommercial research and
+education are permitted without a user limit. Internal commercial use
+is permitted without a license fee when at most two natural persons
+across the commercial organization (including controlled affiliates)
+are authorized to use or operate the Covered Software. Employees,
+contractors and other authorized human operators count; AI agents,
+automated processes and machine instances do not count as persons.
+A person who merely receives an output and does not use or operate
+the software is not counted. Do not evade the limit by splitting
+accounts or organizations.
+
+3. Commercial license. Before authorizing a third human user for
+commercial use, or offering the Covered Software or a derivative as
+a commercial hosted service, embedding it in a commercial product
+distributed to others, or commercially reselling or sublicensing it,
+obtain a separate written commercial license from the Licensor.
+The free-use grant does not include a right to demand hosting,
+support, certification or infrastructure at no charge.
+
+4. Distribution. Noncommercial redistribution of Covered Software
+and modified versions is permitted if the recipient receives this
+license, applicable copyright and attribution notices, a clear
+notice of modifications, and the corresponding source of the
+distributed Covered Software. No additional restrictions may be
+imposed on the rights granted under this license. Commercial
+redistribution requires a separate written license.
+
+5. Prior grants and third-party material. Nothing in this license
+revokes, narrows or supersedes rights already granted under another
+license for any earlier release or any portion otherwise licensed.
+Third-party code, dependencies, data, fonts, documentation and
+other material retain their own applicable licenses and notices.
+This license does not claim rights that the Licensor does not own
+or control. It grants no trademark or certification rights and no
+patent rights beyond any separately applicable grant.
+
+6. Termination. Rights under this license terminate upon material
+breach; rights may be reinstated in writing by the Licensor.
+Previously granted rights under independent licenses remain unaffected.
+
+7. Disclaimer. To the extent permitted by applicable law, the
+Covered Software is provided AS IS without warranties of any kind,
+express or implied, including merchantability, fitness for a
+particular purpose and noninfringement. To the extent permitted by
+applicable law, the Licensor is not liable for damages arising from
+use or inability to use the Covered Software. Mandatory statutory
+rights are not excluded.
+
