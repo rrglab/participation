@@ -77,6 +77,20 @@ class MVPTest(unittest.TestCase):
         self.assertEqual(self.req("/complete",{"id":"2"},a,origin="https://evil.example")[0],403)
         self.assertEqual(self.req("/complete",{"id":"999999"},a)[0],404)
         self.assertEqual(self.req("/?kind=invalid")[0],404)
+    def test_challenge_evidence_is_durable_and_not_xp(self):
+        a=self.join("alice")
+        self.assertIn("Small challenges",self.req("/challenges")[2])
+        self.assertEqual(self.req("/challenge?id=1")[0],303)
+        self.assertEqual(self.req("/challenge?id=1",cookie=a)[0],200)
+        fields={"id":"1","baseline":"I had never made an image","result":"I made a first original picture","evidence":"Reproduce with this sample prompt","reflection":"I still cannot control composition"}
+        self.assertEqual(self.req("/attempt",fields,a)[0],303)
+        self.assertEqual(self.req("/attempt",{**fields,"evidence":"short"},a)[0],400)
+        self.assertIn("I made a first original picture",self.req("/profile",cookie=a)[2])
+        self.assertIn("0 XP",self.req("/profile",cookie=a)[2])
+        app.init()
+        with app.db() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM attempts").fetchone()[0],1)
+            self.assertEqual(c.execute("SELECT count(*) FROM challenges").fetchone()[0],4)
     def test_earn_no_xp_or_fake_payout(self):
         a=self.join("alice")
         s,h,_=self.req("/publish",{"kind":"earn","title":"Opportunity","body":"External link only"},a)

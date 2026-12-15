@@ -42,18 +42,28 @@ def init():
         CREATE TABLE IF NOT EXISTS events(uid INTEGER REFERENCES users(id), entry INTEGER REFERENCES entries(id), action TEXT, kind TEXT, points INTEGER, PRIMARY KEY(uid,entry,action));
         CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id), entry INTEGER REFERENCES entries(id), body TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()));
         CREATE TABLE IF NOT EXISTS bookmarks(uid INTEGER REFERENCES users(id), entry INTEGER REFERENCES entries(id), PRIMARY KEY(uid,entry));
+        CREATE TABLE IF NOT EXISTS challenges(id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL, evidence_prompt TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()));
+        CREATE TABLE IF NOT EXISTS attempts(id INTEGER PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users(id), challenge INTEGER NOT NULL REFERENCES challenges(id), baseline TEXT NOT NULL, result TEXT NOT NULL, evidence TEXT NOT NULL, reflection TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()));
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY);
         """)
         if not c.execute("SELECT 1 FROM settings WHERE key='seed-v1'").fetchone():
             c.executemany("INSERT INTO entries(uid,kind,title,body,url) VALUES(NULL,?,?,?,?)",SEEDS)
             c.execute("INSERT INTO settings VALUES('seed-v1')")
+        if not c.execute("SELECT 1 FROM settings WHERE key='challenge-v1'").fetchone():
+            c.executemany("INSERT INTO challenges(title,description,category,evidence_prompt) VALUES(?,?,?,?)",[
+                ("Build your first AI creation","Create a small original work with any tool and explain what you changed.","create","Link to your creation or describe an independently reproducible artifact."),
+                ("Compare two AI answers","Test the same question with two methods, record a baseline and explain differences.","learn","Provide inputs, outputs and evaluation criteria."),
+                ("Improve Participation","Find a real usability issue, propose a solution and provide a reproducible example.","build","Link an issue or provide reproducible steps."),
+                ("Teach one discovery","Explain something you discovered so another participant can repeat it.","community","Provide a reproducible explanation and a learning check.")
+            ])
+            c.execute("INSERT INTO settings VALUES('challenge-v1')")
 def digest(p,s): return hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex()
 def xp(c,uid,e,action,k,n):
     c.execute("INSERT OR IGNORE INTO events VALUES(?,?,?,?,?)",(uid,e,action,k,n))
 def form(action,content,button):
     return f'<form method="post" action="{action}">{content}<button>{esc(button)}</button></form>'
 def page(title,content,user=None):
-    links="".join(f'<a href="/?kind={k}">{v}</a>' for k,v in KINDS.items())
+    links='<a href="/challenges">Challenges</a>'+ "".join(f'<a href="/?kind={k}">{v}</a>' for k,v in KINDS.items())
     auth=('<a href="/profile">My progress</a>'+form("/logout","","Sign out")) if user else '<a href="/login">Sign in</a><a class="primary" href="/register">Join free</a>'
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · Participation</title><link rel="stylesheet" href="/style.css"></head><body><header><a class="brand" href="/">participation<span>.</span></a><nav>{links}</nav><div class="auth">{auth}</div></header><main>{content}</main><footer>Open source · Free participation · No promised earnings · <a href="https://github.com/rrglab/participation">Build with us</a></footer></body></html>"""
 def entry_card(e,user):
@@ -100,14 +110,27 @@ class Handler(BaseHTTPRequestHandler):
                 name="Join free" if p.path=="/register" else "Sign in"
                 body='<label>Username<input name="name" required minlength="3" maxlength="32" autocomplete="username"></label><label>Password<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="'+("new-password" if p.path=="/register" else "current-password")+'"></label>'
                 return self.send(200,page(name,f'<section class="narrow"><h1>{name}</h1><p>Private beta. Use a unique password of at least 12 characters.</p>{form(p.path,body,name)}</section>',u))
+            if p.path=="/challenges":
+                cards="".join(f'<article><div class="tag">{esc(r["category"])}</div><h3>{esc(r["title"])}</h3><p>{esc(r["description"])}</p><p><strong>Evidence:</strong> {esc(r["evidence_prompt"])}</p><a href="/challenge?id={r["id"]}">Start challenge</a></article>' for r in c.execute("SELECT * FROM challenges ORDER BY id"))
+                return self.send(200,page("Challenges",'<section class="hero"><h1>Small challenges. Real progress.</h1><p>Document a baseline, an outcome, and evidence. Submissions are self-reported and not certified.</p></section><div class="feed">'+cards+'</div>',u))
+            if p.path=="/challenge":
+                r=c.execute("SELECT * FROM challenges WHERE id=?",(q.get("id",[""])[0],)).fetchone()
+                if not r: return self.error_page("Not found",404)
+                if not u: return self.redirect("/login")
+                body=f'<input type="hidden" name="id" value="{r["id"]}">'
+                for field,label in [("baseline","What could you do before?"),("result","What did you produce or learn?"),("evidence","Evidence or reproducible steps"),("reflection","What changed, failed or remains uncertain?")]:
+                    body+=f'<label>{label}<textarea name="{field}" required minlength="10" maxlength="2000"></textarea></label>'
+                return self.send(200,page(r["title"],f'<section class="narrow"><h1>{esc(r["title"])}</h1><p>{esc(r["description"])}</p><p>{esc(r["evidence_prompt"])}</p>{form("/attempt",body,"Record attempt")}</section>',u))
             if p.path=="/profile":
                 if not u: return self.redirect("/login")
                 counts={r["kind"]:r["n"] for r in c.execute("SELECT kind,SUM(points) n FROM events WHERE uid=? GROUP BY kind",(u["id"],))}
                 total=sum(counts.values())
                 bars="".join(f'<div class="metric"><strong>{v}</strong><span>{counts.get(k,0)} XP · Level {1+counts.get(k,0)//50}</span><progress max="50" value="{counts.get(k,0)%50}"></progress></div>' for k,v in KINDS.items() if k!="earn")
                 n=c.execute("SELECT count(*) FROM entries WHERE uid=?",(u["id"],)).fetchone()[0]
+                attempts=list(c.execute("SELECT a.*,ch.title FROM attempts a JOIN challenges ch ON ch.id=a.challenge WHERE a.uid=? ORDER BY a.id DESC",(u["id"],)))
+                history="".join(f'<article><strong>{esc(a["title"])}</strong><p>Baseline: {esc(a["baseline"])}</p><p>Result: {esc(a["result"])}</p><p>Evidence: {esc(a["evidence"])}</p><p>Reflection: {esc(a["reflection"])}</p><div class="tag">Self-reported · not independently assessed</div></article>' for a in attempts)
                 saved="".join(f'<p><a href="/entry?id={r["id"]}">{esc(r["title"])}</a></p>' for r in c.execute("SELECT e.id,e.title FROM entries e JOIN bookmarks b ON b.entry=e.id WHERE b.uid=? ORDER BY e.id DESC",(u["id"],)))
-                return self.send(200,page("Progress",f'<section class="hero"><div class="tag">PERSONAL PROGRESS</div><h1>{esc(u["name"])}</h1><p>Level {1+total//50} · {total} XP · {n} published contributions</p></section><section class="panel">{bars}<p>XP records participation, not certified skill or income. No payments are processed in this beta.</p><h2>Saved resources and opportunities</h2>{saved or "Nothing saved yet."}</section>',u))
+                return self.send(200,page("Progress",f'<section class="hero"><div class="tag">PERSONAL PROGRESS</div><h1>{esc(u["name"])}</h1><p>Level {1+total//50} · {total} XP · {n} published contributions</p></section><section class="panel">{bars}<p>XP records participation, not certified skill or income. No payments are processed in this beta.</p><h2>Challenge attempts ({len(attempts)})</h2>{history or "No attempts yet."}<h2>Saved resources and opportunities</h2>{saved or "Nothing saved yet."}</section>',u))
             if p.path=="/entry":
                 e=c.execute("SELECT e.*,u.name FROM entries e LEFT JOIN users u ON e.uid=u.id WHERE e.id=?",(q.get("id",[""])[0],)).fetchone()
                 if not e: return self.error_page("Not found",404)
@@ -164,6 +187,13 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("DELETE FROM sessions WHERE token=?",(j["session"].value,))
                 c.commit()
                 return self.redirect("/","session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")
+            if p=="/attempt":
+                challenge=c.execute("SELECT id FROM challenges WHERE id=?",(get("id"),)).fetchone()
+                fields=[get(x) for x in ("baseline","result","evidence","reflection")]
+                if not challenge or any(not 10<=len(x)<=2000 for x in fields): return self.error_page("Invalid challenge evidence")
+                c.execute("INSERT INTO attempts(uid,challenge,baseline,result,evidence,reflection) VALUES(?,?,?,?,?,?)",(uid,challenge["id"],*fields))
+                c.commit()
+                return self.redirect("/profile")
             if p=="/publish":
                 k,t,b,url=get("kind"),get("title"),get("body"),get("url")
                 if k not in KINDS or not 1<=len(t)<=120 or not 1<=len(b)<=2000 or len(url)>1000 or (url and not valid_url(url)): return self.error_page("Invalid entry")
